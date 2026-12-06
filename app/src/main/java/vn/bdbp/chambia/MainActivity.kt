@@ -1,0 +1,808 @@
+package vn.bdbp.chambia
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import vn.bdbp.chambia.data.AppConfig
+import vn.bdbp.chambia.model.ShootingGrade
+import vn.bdbp.chambia.model.TargetType
+import vn.bdbp.chambia.model.WeaponType
+import vn.bdbp.chambia.ui.canvas.ProgressChart
+import vn.bdbp.chambia.ui.canvas.TargetRenderer
+import vn.bdbp.chambia.ui.components.AddSoldierDialog
+import vn.bdbp.chambia.ui.components.OtaDialog
+import vn.bdbp.chambia.ui.theme.ChamBiaTheme
+import vn.bdbp.chambia.ui.theme.GradeFail
+import vn.bdbp.chambia.ui.theme.GradeGold
+import vn.bdbp.chambia.ui.theme.GradePass
+import vn.bdbp.chambia.ui.theme.GradeSilver
+import vn.bdbp.chambia.ui.theme.MilitaryGreenDark
+import vn.bdbp.chambia.ui.theme.StarYellow
+import vn.bdbp.chambia.ui.theme.TacticalRed
+import vn.bdbp.chambia.viewmodel.ChamBiaUiState
+import vn.bdbp.chambia.viewmodel.ShootingViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.hypot
+import kotlin.math.min
+import kotlin.math.pow
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ChamBiaTheme {
+                ChamBiaApp()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChamBiaApp(vm: ShootingViewModel = viewModel()) {
+    val uiState by vm.uiState.collectAsState()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        uri?.let { vm.exportCsvReport(it) }
+    }
+
+    LaunchedEffect(uiState.bannerMessage) {
+        val msg = uiState.bannerMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        vm.clearBanner()
+    }
+
+    val selectedSoldier = uiState.soldiers.find { it.id == uiState.selectedSoldierId }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MilitaryGreenDark,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                ),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.bdbp_logo),
+                            contentDescription = "Logo BĐBP",
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .border(1.dp, StarYellow, CircleShape)
+                        )
+                        Column {
+                            Text(
+                                text = "CHẤM BIA & SỬA LỖI BĐBP",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = selectedSoldier?.fullName ?: "Chưa chọn chiến sĩ",
+                                fontSize = 11.sp,
+                                color = StarYellow,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    var showMenu by remember { mutableStateOf(false) }
+                    IconButton(onClick = { vm.saveTargetSnapshotToGallery() }) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Lưu ảnh bia PNG")
+                    }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Tùy chọn")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Thêm chiến sĩ mới") },
+                                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    vm.setAddSoldierDialogVisible(true)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Xuất bảng điểm CSV (Excel)") },
+                                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    exportCsvLauncher.launch("BangDiemBan_BDBP.csv")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Cập nhật ứng dụng (OTA)") },
+                                leadingIcon = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    vm.setOtaDialogVisible(true)
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Default.GpsFixed, contentDescription = null) },
+                    label = { Text("Chấm bia & Sửa lỗi") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    icon = { Icon(Icons.Default.TrendingUp, contentDescription = null) },
+                    label = { Text("Tiến bộ & Lịch sử") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            if (selectedTab == 0) {
+                ScoringScreen(uiState = uiState, vm = vm)
+            } else {
+                ProgressHistoryScreen(
+                    uiState = uiState,
+                    vm = vm,
+                    onReviewSession = { ses ->
+                        vm.loadSessionForReview(ses)
+                        selectedTab = 0
+                    },
+                    onExportCsv = { exportCsvLauncher.launch("BangDiemBan_BDBP.csv") }
+                )
+            }
+        }
+    }
+
+    if (uiState.showAddSoldierDialog) {
+        AddSoldierDialog(
+            onAdd = { name, unit -> vm.addSoldier(name, unit) },
+            onDismiss = { vm.setAddSoldierDialogVisible(false) }
+        )
+    }
+
+    if (uiState.showOtaDialog) {
+        OtaDialog(
+            otaState = uiState.otaCheckState,
+            otaUrlText = uiState.otaUrlText,
+            onOtaUrlChange = { vm.updateOtaUrl(it) },
+            onCheckNow = { vm.checkOtaUpdate() },
+            onDownloadAndInstall = { apkUrl -> vm.downloadAndInstallOta(apkUrl) },
+            onInstallReadyApk = { path -> vm.installReadyOtaApk(path) },
+            onDismiss = { vm.setOtaDialogVisible(false) }
+        )
+    }
+}
+
+@Composable
+private fun ScoringScreen(
+    uiState: ChamBiaUiState,
+    vm: ShootingViewModel
+) {
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize(1, 1)) }
+
+    val latestZoom by rememberUpdatedState(zoom)
+    val latestPan by rememberUpdatedState(pan)
+    val latestCanvasSize by rememberUpdatedState(canvasSize)
+
+    fun screenToWorldLatest(screen: Offset): Offset {
+        val cSize = latestCanvasSize
+        if (cSize.width <= 0 || cSize.height <= 0) return Offset.Zero
+        val bScale = min(cSize.width / AppConfig.CANVAS_SIZE, cSize.height / AppConfig.CANVAS_SIZE)
+        val tScale = bScale * latestZoom
+        if (tScale <= 0f) return Offset.Zero
+        val origin = Offset(
+            cSize.width / 2f + latestPan.x - (AppConfig.CANVAS_SIZE * tScale) / 2f,
+            cSize.height / 2f + latestPan.y - (AppConfig.CANVAS_SIZE * tScale) / 2f
+        )
+        return (screen - origin) / tScale
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Soldier selector row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistChip(
+                onClick = { vm.setAddSoldierDialogVisible(true) },
+                label = { Text("+ Chiến sĩ", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = Color(0xFFE8F5E9),
+                    labelColor = MilitaryGreenDark
+                )
+            )
+            uiState.soldiers.forEach { sol ->
+                FilterChip(
+                    selected = sol.id == uiState.selectedSoldierId,
+                    onClick = { vm.selectSoldier(sol.id) },
+                    label = { Text(sol.fullName, fontSize = 11.sp) }
+                )
+            }
+        }
+
+        // Target type & Weapon & Shot count row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TargetType.entries.forEach { t ->
+                FilterChip(
+                    selected = uiState.targetType == t,
+                    onClick = { vm.setTargetType(t) },
+                    label = { Text(t.shortName, fontSize = 11.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MilitaryGreenDark,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(3, 5, 10).forEach { count ->
+                FilterChip(
+                    selected = uiState.plannedShots == count,
+                    onClick = { vm.setPlannedShots(count) },
+                    label = { Text("$count viên", fontSize = 11.sp) }
+                )
+            }
+            WeaponType.entries.forEach { w ->
+                FilterChip(
+                    selected = uiState.weaponType == w,
+                    onClick = { vm.setWeaponType(w) },
+                    label = { Text(w.label, fontSize = 11.sp) }
+                )
+            }
+        }
+
+        // INTERACTIVE TARGET CANVAS
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.5.dp, MilitaryGreenDark.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .background(Color(0xFF18261B))
+                .clipToBounds()
+        ) {
+            val baseScale = remember(canvasSize) {
+                if (canvasSize.width <= 0 || canvasSize.height <= 0) 1f
+                else min(canvasSize.width / AppConfig.CANVAS_SIZE, canvasSize.height / AppConfig.CANVAS_SIZE)
+            }
+            val totalScale = baseScale * zoom
+            val origin = Offset(
+                canvasSize.width / 2f + pan.x - (AppConfig.CANVAS_SIZE * totalScale) / 2f,
+                canvasSize.height / 2f + pan.y - (AppConfig.CANVAS_SIZE * totalScale) / 2f
+            )
+            val holeScale = (1f / zoom.pow(0.6f)).coerceIn(0.35f, 1.0f)
+
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { canvasSize = it }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val downPos = down.position
+                            var isMoved = false
+                            var isMulti = false
+
+                            do {
+                                val event = awaitPointerEvent()
+                                val count = event.changes.count { it.pressed }
+                                if (count >= 2) {
+                                    isMulti = true
+                                    val zc = event.calculateZoom()
+                                    val pc = event.calculatePan()
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val oldZ = latestZoom
+                                    val newZ = (oldZ * zc).coerceIn(1f, 5f)
+                                    val zFactor = newZ / oldZ
+                                    val cSize = latestCanvasSize
+                                    val cOff = centroid - Offset(cSize.width / 2f, cSize.height / 2f)
+                                    pan = (latestPan - cOff) * zFactor + cOff + pc
+                                    zoom = newZ
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                } else if (!isMulti && count == 1) {
+                                    val ch = event.changes.first()
+                                    if (hypot(ch.position.x - downPos.x, ch.position.y - downPos.y) > 10f) {
+                                        isMoved = true
+                                    }
+                                    if (isMoved) {
+                                        pan = latestPan + (ch.position - ch.previousPosition)
+                                    }
+                                    ch.consume()
+                                }
+                            } while (event.changes.any { it.pressed })
+
+                            if (!isMulti && !isMoved) {
+                                val wPos = screenToWorldLatest(downPos)
+                                vm.addShot(wPos.x, wPos.y)
+                            }
+                        }
+                    }
+            ) {
+                withTransform({
+                    translate(left = origin.x, top = origin.y)
+                    scale(scaleX = totalScale, scaleY = totalScale, pivot = Offset.Zero)
+                }) {
+                    TargetRenderer.drawTarget(
+                        scope = this,
+                        targetType = uiState.targetType,
+                        shots = uiState.currentShots,
+                        diagnosis = uiState.diagnosis,
+                        holeScale = holeScale
+                    )
+                }
+            }
+
+            // Zoom pill
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            zoom = (zoom / 1.35f).coerceIn(1f, 5f)
+                            if (zoom == 1f) pan = Offset.Zero
+                        },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomOut, contentDescription = "Thu nhỏ", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        text = "${(zoom * 100).toInt()}%",
+                        color = StarYellow,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { zoom = 1f; pan = Offset.Zero }
+                    )
+                    IconButton(
+                        onClick = { zoom = (zoom * 1.35f).coerceIn(1f, 5f) },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Default.ZoomIn, contentDescription = "Phóng to", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            // Hint pill
+            Surface(
+                color = Color.Black.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = "Chạm lên bia để đánh dấu lỗ đạn (${uiState.currentShots.size}/${uiState.plannedShots})",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        // Action buttons row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { vm.undoLastShot() },
+                enabled = uiState.currentShots.isNotEmpty(),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Hoàn tác", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = { vm.clearShots() },
+                enabled = uiState.currentShots.isNotEmpty(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalRed),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Bắn lại", fontSize = 12.sp)
+            }
+            Button(
+                onClick = { vm.saveCurrentSession() },
+                enabled = uiState.currentShots.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = MilitaryGreenDark),
+                modifier = Modifier.weight(1.3f),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Lưu kết quả", fontSize = 12.sp)
+            }
+        }
+
+        // SCORE & GRADE CARD
+        val gradeColor = when (uiState.grade) {
+            ShootingGrade.GIOI -> GradeGold
+            ShootingGrade.KHA -> GradeSilver
+            ShootingGrade.DAT -> GradePass
+            ShootingGrade.KHONG_DAT -> GradeFail
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("KẾT QUẢ BẮN", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${uiState.totalScore} / ${uiState.maxScore} điểm",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MilitaryGreenDark
+                        )
+                    }
+                    Surface(
+                        color = gradeColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = uiState.grade.label,
+                            color = gradeColor,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                if (uiState.currentShots.isNotEmpty()) {
+                    Text(
+                        text = "Từng phát: " + uiState.currentShots.mapIndexed { i, b -> "V${i + 1}:${b.score}đ" }.joinToString("  •  "),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF37474F)
+                    )
+                }
+            }
+        }
+
+        // DIAGNOSIS CARD
+        uiState.diagnosis?.let { diag ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "CHẨN ĐOÁN KỸ THUẬT XẠ THỦ",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE65100)
+                    )
+                    Text(
+                        text = diag.title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF212121)
+                    )
+                    Text(
+                        text = "${diag.directionLabel} • Độ tản mát chùm đạn: ${"%.1f".format(diag.clusterDiameterCm)} cm",
+                        fontSize = 12.sp,
+                        color = Color(0xFF5D4037),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text("Nguyên nhân thường gặp:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    diag.causes.forEach { c ->
+                        Text("• $c", fontSize = 12.sp, color = Color(0xFF37474F))
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text("Cách khắc phục tại trường bắn:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MilitaryGreenDark)
+                    diag.fixes.forEach { f ->
+                        Text("✓ $f", fontSize = 12.sp, color = MilitaryGreenDark)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressHistoryScreen(
+    uiState: ChamBiaUiState,
+    vm: ShootingViewModel,
+    onReviewSession: (vn.bdbp.chambia.model.ShootingSession) -> Unit,
+    onExportCsv: () -> Unit
+) {
+    val selectedSoldier = uiState.soldiers.find { it.id == uiState.selectedSoldierId }
+    val soldierSessions = uiState.sessions.filter { it.soldierId == uiState.selectedSoldierId }
+    val sdf = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AssistChip(
+                    onClick = { vm.setAddSoldierDialogVisible(true) },
+                    label = { Text("+ Chiến sĩ", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                )
+                uiState.soldiers.forEach { sol ->
+                    FilterChip(
+                        selected = sol.id == uiState.selectedSoldierId,
+                        onClick = { vm.selectSoldier(sol.id) },
+                        label = { Text(sol.fullName, fontSize = 11.sp) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "BIỂU ĐỒ TIẾN BỘ: ${selectedSoldier?.fullName ?: ""}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MilitaryGreenDark
+                            )
+                            Text(
+                                text = "${selectedSoldier?.unitName ?: ""} • ${soldierSessions.size} lượt bắn",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onExportCsv,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("CSV", fontSize = 11.sp)
+                        }
+                    }
+
+                    ProgressChart(sessionsNewestFirst = soldierSessions)
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "LỊCH SỬ CÁC LẦN BẮN (Chạm để xem lại mặt bia)",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = MilitaryGreenDark
+            )
+        }
+
+        items(soldierSessions, key = { it.id }) { ses ->
+            val gColor = when (ses.grade) {
+                ShootingGrade.GIOI -> GradeGold
+                ShootingGrade.KHA -> GradeSilver
+                ShootingGrade.DAT -> GradePass
+                ShootingGrade.KHONG_DAT -> GradeFail
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onReviewSession(ses) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${ses.targetType.shortName} • ${ses.weaponType.label}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = "${ses.totalScore}/${ses.maxScore}đ (${ses.grade.label}) • Tản mát ${"%.1f".format(ses.clusterDiameterCm)}cm",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = gColor
+                        )
+                        Text(
+                            text = ses.diagnosisTitle,
+                            fontSize = 11.sp,
+                            color = Color(0xFF455A64),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = sdf.format(Date(ses.timestampMillis)),
+                            fontSize = 10.sp,
+                            color = Color.Gray
+                        )
+                    }
+                    IconButton(onClick = { vm.deleteSession(ses.id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Xóa", tint = TacticalRed)
+                    }
+                }
+            }
+        }
+    }
+}
