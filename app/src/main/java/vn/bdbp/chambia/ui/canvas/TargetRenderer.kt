@@ -55,7 +55,6 @@ object TargetRenderer {
         targetBitmaps: Map<TargetType, ImageBitmap> = emptyMap()
     ) = with(scope) {
         when (targetType) {
-            TargetType.BIA_4 -> drawBia4(this, targetType)
             TargetType.BIA_K54 -> drawBiaK54(this, targetType)
             else -> drawPhotoTarget(this, targetType, targetBitmaps[targetType])
         }

@@ -72,7 +72,7 @@ object ShootingRepository {
                         soldierId = o.optString("soldierId"),
                         soldierName = o.optString("soldierName"),
                         unitName = o.optString("unitName"),
-                        targetType = runCatching { TargetType.valueOf(o.optString("targetType")) }.getOrDefault(TargetType.BIA_4),
+                        targetType = runCatching { TargetType.valueOf(o.optString("targetType")) }.getOrDefault(TargetType.BIA_6),
                         weaponType = runCatching { WeaponType.valueOf(o.optString("weaponType")) }.getOrDefault(WeaponType.AK_STV),
                         plannedShots = o.optInt("plannedShots", 3),
                         shots = holes,
@@ -151,7 +151,7 @@ object ShootingRepository {
                 soldierId = s1.id,
                 soldierName = s1.fullName,
                 unitName = s1.unitName,
-                targetType = TargetType.BIA_4,
+                targetType = TargetType.BIA_6,
                 weaponType = WeaponType.AK_STV,
                 plannedShots = 3,
                 shots = listOf(
@@ -171,7 +171,7 @@ object ShootingRepository {
                 soldierId = s1.id,
                 soldierName = s1.fullName,
                 unitName = s1.unitName,
-                targetType = TargetType.BIA_4,
+                targetType = TargetType.BIA_6,
                 weaponType = WeaponType.AK_STV,
                 plannedShots = 3,
                 shots = listOf(

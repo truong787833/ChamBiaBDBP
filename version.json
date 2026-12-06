@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "buildNumber": 2,
-  "apkUrl": "https://github.com/truong787833/ChamBiaBDBP/releases/download/v1.1.0/ChamBiaBDBP-v1.1.0.apk",
-  "releaseNotes": "Nâng cấp v1.1.0: Cắt chuẩn 6 mẫu bia thật AK (Bia số 6, 7b, 7c, 8 đầu, 8c, 10) giữ nguyên tỷ lệ kích thước thực; khóa mặt bia không bị dịch chuyển lung tung khi chấm (chỉ zoom gần xa & kẹp biên); thêm Sửa/Xóa chiến sĩ; tách chẩn đoán & khắc phục riêng cho Súng ngắn K54 (không lẫn với súng dài có báng)."
+  "version": "1.2.0",
+  "buildNumber": 3,
+  "apkUrl": "https://github.com/truong787833/ChamBiaBDBP/releases/download/v1.2.0/ChamBiaBDBP-v1.2.0.apk",
+  "releaseNotes": "Nâng cấp giao diện v1.2.0: Xóa Bia số 4 tạm thời; thiết kế lại Thẻ Thiết Lập gọn 2 dòng (Chiến sĩ / Bia / Súng / Số viên), Bảng điện tử 3 chỉ số KPI (Tổng điểm - Xếp loại - Chùm đạn) và các nút bấm bo góc đồng bộ hiện đại."
 }

@@ -40,7 +40,7 @@ object ShootingAnalyzer {
     fun cmPerWorldUnit(targetType: TargetType): Float {
         val rect = getTargetImageRect(targetType)
         return when (targetType) {
-            TargetType.BIA_4, TargetType.BIA_K54 -> targetType.realWidthCm / AppConfig.CANVAS_SIZE
+            TargetType.BIA_K54 -> targetType.realWidthCm / AppConfig.CANVAS_SIZE
             else -> targetType.realWidthCm / rect.width
         }
     }
@@ -51,17 +51,6 @@ object ShootingAnalyzer {
         val r = hypot(dx, dy)
 
         return when (targetType) {
-            TargetType.BIA_4 -> {
-                when {
-                    r <= 72f -> 10
-                    r <= 140f -> 9
-                    r <= 210f -> 8
-                    r <= 280f -> 7
-                    r <= 350f -> 6
-                    isInsideBia4Silhouette(x, y) -> 5
-                    else -> 0
-                }
-            }
             TargetType.BIA_K54 -> {
                 val ringWidth = 43f
                 val ring = 10 - (r / ringWidth).toInt()
@@ -90,12 +79,6 @@ object ShootingAnalyzer {
                 }
             }
         }
-    }
-
-    fun isInsideBia4Silhouette(x: Float, y: Float): Boolean {
-        val inHead = x in 410f..590f && y in 110f..290f
-        val inTorso = x in 140f..860f && y in 290f..930f
-        return inHead || inTorso
     }
 
     fun evaluateGrade(totalScore: Int, plannedShots: Int): ShootingGrade {

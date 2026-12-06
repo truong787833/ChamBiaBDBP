@@ -48,7 +48,7 @@ data class ChamBiaUiState(
     val soldiers: List<SoldierProfile> = emptyList(),
     val sessions: List<ShootingSession> = emptyList(),
     val selectedSoldierId: String? = null,
-    val targetType: TargetType = TargetType.BIA_4,
+    val targetType: TargetType = TargetType.BIA_6,
     val weaponType: WeaponType = WeaponType.AK_STV,
     val plannedShots: Int = 3,
     val currentShots: List<BulletHole> = emptyList(),

@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
@@ -352,82 +354,177 @@ private fun ScoringScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Soldier selector row
-        Row(
+        // COMPACT TACTICAL SETUP CARD (replaces 3 cluttered chip rows)
+        val curSoldier = uiState.soldiers.find { it.id == uiState.selectedSoldierId }
+        var showSoldierMenu by remember { mutableStateOf(false) }
+        var showTargetMenu by remember { mutableStateOf(false) }
+        var showWeaponMenu by remember { mutableStateOf(false) }
+        var showShotsMenu by remember { mutableStateOf(false) }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .border(1.dp, Color(0xFFD7E3D8), RoundedCornerShape(14.dp))
         ) {
-            AssistChip(
-                onClick = { vm.setAddSoldierDialogVisible(true) },
-                label = { Text("+ Chiến sĩ", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = Color(0xFFE8F5E9),
-                    labelColor = MilitaryGreenDark
-                )
-            )
-            AssistChip(
-                onClick = onEditSoldier,
-                label = { Text("Sửa / Xóa", fontSize = 11.sp) },
-                leadingIcon = {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Row 1: Soldier Dropdown + Add + Edit/Delete
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            color = Color(0xFFF3F8F4),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Color(0xFFC8DEC9), RoundedCornerShape(10.dp))
+                                .clickable { showSoldierMenu = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = MilitaryGreenDark, modifier = Modifier.size(18.dp))
+                                    Column {
+                                        Text(
+                                            text = curSoldier?.fullName ?: "Chọn chiến sĩ",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = MilitaryGreenDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (curSoldier != null) {
+                                            Text(
+                                                text = curSoldier.unitName,
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF546E5A),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MilitaryGreenDark)
+                            }
+                        }
+                        DropdownMenu(expanded = showSoldierMenu, onDismissRequest = { showSoldierMenu = false }) {
+                            uiState.soldiers.forEach { sol ->
+                                DropdownMenuItem(
+                                    text = { Text("${sol.fullName} (${sol.unitName})", fontSize = 13.sp) },
+                                    onClick = {
+                                        showSoldierMenu = false
+                                        vm.selectSoldier(sol.id)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = MilitaryGreenDark,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable { vm.setAddSoldierDialogVisible(true) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, contentDescription = "Thêm chiến sĩ", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Surface(
+                        color = Color(0xFFE8F5E9),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, Color(0xFFC8DEC9), RoundedCornerShape(10.dp))
+                            .clickable { onEditSoldier() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Edit, contentDescription = "Sửa / Xóa chiến sĩ", tint = MilitaryGreenDark, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
-            )
-            uiState.soldiers.forEach { sol ->
-                FilterChip(
-                    selected = sol.id == uiState.selectedSoldierId,
-                    onClick = { vm.selectSoldier(sol.id) },
-                    label = { Text(sol.fullName, fontSize = 11.sp) }
-                )
-            }
-        }
 
-        // Target type & Weapon & Shot count row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TargetType.entries.forEach { t ->
-                FilterChip(
-                    selected = uiState.targetType == t,
-                    onClick = { vm.setTargetType(t) },
-                    label = { Text(t.shortName, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MilitaryGreenDark,
-                        selectedLabelColor = Color.White
-                    )
-                )
-            }
-        }
+                // Row 2: 3 Compact Selectors (Target | Weapon | Shots)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.weight(1.15f)) {
+                        SetupPill(
+                            label = "Bia",
+                            value = uiState.targetType.shortName,
+                            onClick = { showTargetMenu = true }
+                        )
+                        DropdownMenu(expanded = showTargetMenu, onDismissRequest = { showTargetMenu = false }) {
+                            TargetType.entries.forEach { t ->
+                                DropdownMenuItem(
+                                    text = { Text(t.label, fontSize = 13.sp) },
+                                    onClick = {
+                                        showTargetMenu = false
+                                        vm.setTargetType(t)
+                                    }
+                                )
+                            }
+                        }
+                    }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(3, 5, 10).forEach { count ->
-                FilterChip(
-                    selected = uiState.plannedShots == count,
-                    onClick = { vm.setPlannedShots(count) },
-                    label = { Text("$count viên", fontSize = 11.sp) }
-                )
-            }
-            WeaponType.entries.forEach { w ->
-                FilterChip(
-                    selected = uiState.weaponType == w,
-                    onClick = { vm.setWeaponType(w) },
-                    label = { Text(w.label, fontSize = 11.sp) }
-                )
+                    Box(modifier = Modifier.weight(1.25f)) {
+                        SetupPill(
+                            label = "Súng",
+                            value = uiState.weaponType.label,
+                            onClick = { showWeaponMenu = true }
+                        )
+                        DropdownMenu(expanded = showWeaponMenu, onDismissRequest = { showWeaponMenu = false }) {
+                            WeaponType.entries.forEach { w ->
+                                DropdownMenuItem(
+                                    text = { Text(w.label, fontSize = 13.sp) },
+                                    onClick = {
+                                        showWeaponMenu = false
+                                        vm.setWeaponType(w)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(0.75f)) {
+                        SetupPill(
+                            label = "Số viên",
+                            value = "${uiState.plannedShots}v",
+                            onClick = { showShotsMenu = true }
+                        )
+                        DropdownMenu(expanded = showShotsMenu, onDismissRequest = { showShotsMenu = false }) {
+                            listOf(3, 5, 10).forEach { cnt ->
+                                DropdownMenuItem(
+                                    text = { Text("$cnt viên", fontSize = 13.sp) },
+                                    onClick = {
+                                        showShotsMenu = false
+                                        vm.setPlannedShots(cnt)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -589,38 +686,41 @@ private fun ScoringScreen(
             OutlinedButton(
                 onClick = { vm.undoLastShot() },
                 enabled = uiState.currentShots.isNotEmpty(),
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Hoàn tác", fontSize = 12.sp)
+                Text("Hoàn tác", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = { vm.clearShots() },
                 enabled = uiState.currentShots.isNotEmpty(),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = TacticalRed),
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Bắn lại", fontSize = 12.sp)
+                Text("Bắn lại", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Button(
                 onClick = { vm.saveCurrentSession() },
                 enabled = uiState.currentShots.isNotEmpty(),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MilitaryGreenDark),
-                modifier = Modifier.weight(1.3f),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                modifier = Modifier.weight(1.35f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("Lưu kết quả", fontSize = 12.sp)
+                Text("Lưu kết quả", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
 
-        // SCORE & GRADE CARD
+        // KPI 3-COLUMN SCORE & GRADE CARD
         val gradeColor = when (uiState.grade) {
             ShootingGrade.GIOI -> GradeGold
             ShootingGrade.KHA -> GradeSilver
@@ -630,34 +730,62 @@ private fun ScoringScreen(
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, Color(0xFFD7E3D8), RoundedCornerShape(14.dp))
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("KẾT QUẢ BẮN", fontSize = 11.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(Color(0xFFF3F8F4), RoundedCornerShape(10.dp))
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("TỔNG ĐIỂM", fontSize = 10.sp, color = Color(0xFF546E5A), fontWeight = FontWeight.Bold)
                         Text(
-                            text = "${uiState.totalScore} / ${uiState.maxScore} điểm",
-                            fontSize = 22.sp,
+                            text = "${uiState.totalScore}/${uiState.maxScore}",
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = MilitaryGreenDark
                         )
                     }
-                    Surface(
-                        color = gradeColor.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(gradeColor.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Text("XẾP LOẠI", fontSize = 10.sp, color = gradeColor, fontWeight = FontWeight.Bold)
                         Text(
                             text = uiState.grade.label,
-                            color = gradeColor,
-                            fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            fontWeight = FontWeight.ExtraBold,
+                            color = gradeColor,
+                            maxLines = 1
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(Color(0xFFFFF8E1), RoundedCornerShape(10.dp))
+                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("CHÙM ĐẠN", fontSize = 10.sp, color = Color(0xFF8D6E63), fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (uiState.diagnosis != null) "${"%.1f".format(uiState.diagnosis.clusterDiameterCm)} cm" else "--",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFE65100)
                         )
                     }
                 }
@@ -673,16 +801,19 @@ private fun ScoringScreen(
             }
         }
 
-        // DIAGNOSIS CARD
+        // DIAGNOSIS CARD WITH ACCENT BAR
         uiState.diagnosis?.let { diag ->
             Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFCF2)),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(0xFFFFE0B2), RoundedCornerShape(14.dp))
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "CHẨN ĐOÁN KỸ THUẬT XẠ THỦ",
+                        text = "CHẨN ĐOÁN KỸ THUẬT • ${uiState.weaponType.label.uppercase()}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFE65100)
@@ -694,7 +825,7 @@ private fun ScoringScreen(
                         color = Color(0xFF212121)
                     )
                     Text(
-                        text = "${diag.directionLabel} • Độ tản mát chùm đạn: ${"%.1f".format(diag.clusterDiameterCm)} cm",
+                        text = diag.directionLabel,
                         fontSize = 12.sp,
                         color = Color(0xFF5D4037),
                         fontWeight = FontWeight.SemiBold
@@ -711,6 +842,41 @@ private fun ScoringScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SetupPill(
+    label: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = Color(0xFFF3F8F4),
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Color(0xFFC8DEC9), RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, fontSize = 9.sp, color = Color(0xFF546E5A), fontWeight = FontWeight.Bold)
+                Text(
+                    text = value,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MilitaryGreenDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MilitaryGreenDark, modifier = Modifier.size(16.dp))
         }
     }
 }

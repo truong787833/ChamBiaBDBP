@@ -9,15 +9,6 @@ enum class TargetType(
     val bullseyeY: Float,
     val description: String
 ) {
-    BIA_4(
-        label = "Bia số 4 (Ngực vòng 10–5)",
-        shortName = "Bia số 4",
-        realWidthCm = 50f,
-        realHeightCm = 50f,
-        bullseyeX = 500f,
-        bullseyeY = 580f,
-        description = "Bia ngực cố định vòng 10..5"
-    ),
     BIA_6(
         label = "Bia số 6 (42×42cm)",
         shortName = "Bia số 6",
