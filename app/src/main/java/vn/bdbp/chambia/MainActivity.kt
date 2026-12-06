@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
@@ -102,11 +103,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import vn.bdbp.chambia.data.AppConfig
 import vn.bdbp.chambia.model.ShootingGrade
+import vn.bdbp.chambia.model.SoldierProfile
 import vn.bdbp.chambia.model.TargetType
 import vn.bdbp.chambia.model.WeaponType
 import vn.bdbp.chambia.ui.canvas.ProgressChart
 import vn.bdbp.chambia.ui.canvas.TargetRenderer
 import vn.bdbp.chambia.ui.components.AddSoldierDialog
+import vn.bdbp.chambia.ui.components.EditSoldierDialog
 import vn.bdbp.chambia.ui.components.OtaDialog
 import vn.bdbp.chambia.ui.theme.ChamBiaTheme
 import vn.bdbp.chambia.ui.theme.GradeFail
@@ -157,6 +160,7 @@ fun ChamBiaApp(vm: ShootingViewModel = viewModel()) {
     }
 
     val selectedSoldier = uiState.soldiers.find { it.id == uiState.selectedSoldierId }
+    var editingSoldier by remember { mutableStateOf<SoldierProfile?>(null) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -261,11 +265,16 @@ fun ChamBiaApp(vm: ShootingViewModel = viewModel()) {
                 .background(MaterialTheme.colorScheme.background)
         ) {
             if (selectedTab == 0) {
-                ScoringScreen(uiState = uiState, vm = vm)
+                ScoringScreen(
+                    uiState = uiState,
+                    vm = vm,
+                    onEditSoldier = { editingSoldier = selectedSoldier }
+                )
             } else {
                 ProgressHistoryScreen(
                     uiState = uiState,
                     vm = vm,
+                    onEditSoldier = { editingSoldier = selectedSoldier },
                     onReviewSession = { ses ->
                         vm.loadSessionForReview(ses)
                         selectedTab = 0
@@ -280,6 +289,22 @@ fun ChamBiaApp(vm: ShootingViewModel = viewModel()) {
         AddSoldierDialog(
             onAdd = { name, unit -> vm.addSoldier(name, unit) },
             onDismiss = { vm.setAddSoldierDialogVisible(false) }
+        )
+    }
+
+    editingSoldier?.let { sol ->
+        EditSoldierDialog(
+            soldier = sol,
+            canDelete = uiState.soldiers.size > 1,
+            onSave = { name, unit ->
+                vm.renameSoldier(sol.id, name, unit)
+                editingSoldier = null
+            },
+            onDelete = {
+                vm.deleteSoldier(sol.id)
+                editingSoldier = null
+            },
+            onDismiss = { editingSoldier = null }
         )
     }
 
@@ -299,7 +324,8 @@ fun ChamBiaApp(vm: ShootingViewModel = viewModel()) {
 @Composable
 private fun ScoringScreen(
     uiState: ChamBiaUiState,
-    vm: ShootingViewModel
+    vm: ShootingViewModel,
+    onEditSoldier: () -> Unit
 ) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -344,6 +370,13 @@ private fun ScoringScreen(
                     containerColor = Color(0xFFE8F5E9),
                     labelColor = MilitaryGreenDark
                 )
+            )
+            AssistChip(
+                onClick = onEditSoldier,
+                label = { Text("Sửa / Xóa", fontSize = 11.sp) },
+                leadingIcon = {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                }
             )
             uiState.soldiers.forEach { sol ->
                 FilterChip(
@@ -443,7 +476,14 @@ private fun ScoringScreen(
                                     val zFactor = newZ / oldZ
                                     val cSize = latestCanvasSize
                                     val cOff = centroid - Offset(cSize.width / 2f, cSize.height / 2f)
-                                    pan = (latestPan - cOff) * zFactor + cOff + pc
+                                    val maxX = (cSize.width * (newZ - 1f)) / 2f
+                                    val maxY = (cSize.height * (newZ - 1f)) / 2f
+                                    val rawPan = (latestPan - cOff) * zFactor + cOff + pc
+                                    pan = if (newZ <= 1.02f) {
+                                        Offset.Zero
+                                    } else {
+                                        Offset(rawPan.x.coerceIn(-maxX, maxX), rawPan.y.coerceIn(-maxY, maxY))
+                                    }
                                     zoom = newZ
                                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                                 } else if (!isMulti && count == 1) {
@@ -451,10 +491,17 @@ private fun ScoringScreen(
                                     if (hypot(ch.position.x - downPos.x, ch.position.y - downPos.y) > 10f) {
                                         isMoved = true
                                     }
-                                    if (isMoved) {
-                                        pan = latestPan + (ch.position - ch.previousPosition)
+                                    // Khóa bia khi ở 100%, chỉ cho kéo nhẹ trong biên khi đã zoom > 1f
+                                    if (isMoved && latestZoom > 1.02f) {
+                                        val cSize = latestCanvasSize
+                                        val maxX = (cSize.width * (latestZoom - 1f)) / 2f
+                                        val maxY = (cSize.height * (latestZoom - 1f)) / 2f
+                                        val nextPan = latestPan + (ch.position - ch.previousPosition)
+                                        pan = Offset(nextPan.x.coerceIn(-maxX, maxX), nextPan.y.coerceIn(-maxY, maxY))
+                                        ch.consume()
+                                    } else if (!isMoved) {
+                                        ch.consume()
                                     }
-                                    ch.consume()
                                 }
                             } while (event.changes.any { it.pressed })
 
@@ -474,7 +521,8 @@ private fun ScoringScreen(
                         targetType = uiState.targetType,
                         shots = uiState.currentShots,
                         diagnosis = uiState.diagnosis,
-                        holeScale = holeScale
+                        holeScale = holeScale,
+                        targetBitmaps = vm.targetBitmaps
                     )
                 }
             }
@@ -671,10 +719,12 @@ private fun ScoringScreen(
 private fun ProgressHistoryScreen(
     uiState: ChamBiaUiState,
     vm: ShootingViewModel,
+    onEditSoldier: () -> Unit,
     onReviewSession: (vn.bdbp.chambia.model.ShootingSession) -> Unit,
     onExportCsv: () -> Unit
 ) {
     val selectedSoldier = uiState.soldiers.find { it.id == uiState.selectedSoldierId }
+    var editingSoldier by remember { mutableStateOf<SoldierProfile?>(null) }
     val soldierSessions = uiState.sessions.filter { it.soldierId == uiState.selectedSoldierId }
     val sdf = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
 
@@ -695,6 +745,10 @@ private fun ProgressHistoryScreen(
                 AssistChip(
                     onClick = { vm.setAddSoldierDialogVisible(true) },
                     label = { Text("+ Chiến sĩ", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                )
+                AssistChip(
+                    onClick = onEditSoldier,
+                    label = { Text("Sửa / Xóa", fontSize = 11.sp) }
                 )
                 uiState.soldiers.forEach { sol ->
                     FilterChip(

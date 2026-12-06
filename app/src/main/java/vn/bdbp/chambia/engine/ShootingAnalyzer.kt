@@ -5,10 +5,45 @@ import vn.bdbp.chambia.model.BulletHole
 import vn.bdbp.chambia.model.DiagnosisResult
 import vn.bdbp.chambia.model.ShootingGrade
 import vn.bdbp.chambia.model.TargetType
+import vn.bdbp.chambia.model.WeaponType
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+data class TargetRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float
+)
 
 object ShootingAnalyzer {
+
+    fun getTargetImageRect(targetType: TargetType): TargetRect {
+        val maxBox = 900f
+        val aspect = targetType.realWidthCm / targetType.realHeightCm
+        val w: Float
+        val h: Float
+        if (aspect >= 1f) {
+            w = maxBox
+            h = maxBox / aspect
+        } else {
+            h = maxBox
+            w = maxBox * aspect
+        }
+        val left = (AppConfig.CANVAS_SIZE - w) / 2f
+        val top = (AppConfig.CANVAS_SIZE - h) / 2f
+        return TargetRect(left, top, w, h)
+    }
+
+    fun cmPerWorldUnit(targetType: TargetType): Float {
+        val rect = getTargetImageRect(targetType)
+        return when (targetType) {
+            TargetType.BIA_4, TargetType.BIA_K54 -> targetType.realWidthCm / AppConfig.CANVAS_SIZE
+            else -> targetType.realWidthCm / rect.width
+        }
+    }
 
     fun scoreShot(targetType: TargetType, x: Float, y: Float): Int {
         val dx = x - targetType.bullseyeX
@@ -32,47 +67,35 @@ object ShootingAnalyzer {
                 val ring = 10 - (r / ringWidth).toInt()
                 if (r <= ringWidth * 10f) ring.coerceIn(1, 10) else 0
             }
-            TargetType.BIA_7 -> {
-                if (!isInsideBia7Silhouette(x, y)) 0
-                else when {
-                    r <= 80f -> 10
-                    r <= 165f -> 9
-                    r <= 260f -> 8
-                    else -> 7
+            else -> {
+                val rect = getTargetImageRect(targetType)
+                if (x !in rect.left..(rect.left + rect.width) || y !in rect.top..(rect.top + rect.height)) {
+                    return 0
                 }
-            }
-            TargetType.BIA_8 -> {
-                if (!isInsideBia8Silhouette(x, y)) 0
-                else when {
-                    r <= 85f -> 10
-                    r <= 175f -> 9
-                    r <= 270f -> 8
-                    else -> 7
+                val distCm = r * cmPerWorldUnit(targetType)
+                val effectiveDistCm = if (targetType == TargetType.BIA_10) {
+                    // Bia 10 có 2 mục tiêu (trái & phải)
+                    val rLeft = hypot(x - 320f, y - 550f) * cmPerWorldUnit(targetType)
+                    min(distCm, rLeft)
+                } else {
+                    distCm
+                }
+                when {
+                    effectiveDistCm <= 5f -> 10
+                    effectiveDistCm <= 10f -> 9
+                    effectiveDistCm <= 15f -> 8
+                    effectiveDistCm <= 22f -> 7
+                    effectiveDistCm <= 32f -> 6
+                    else -> 5
                 }
             }
         }
     }
 
     fun isInsideBia4Silhouette(x: Float, y: Float): Boolean {
-        // Head box
         val inHead = x in 410f..590f && y in 110f..290f
-        // Shoulders & chest torso
         val inTorso = x in 140f..860f && y in 290f..930f
         return inHead || inTorso
-    }
-
-    fun isInsideBia7Silhouette(x: Float, y: Float): Boolean {
-        val inHead = x in 430f..570f && y in 70f..210f
-        val inUpper = x in 260f..740f && y in 210f..620f
-        val inLower = x in 320f..680f && y in 620f..950f
-        return inHead || inUpper || inLower
-    }
-
-    fun isInsideBia8Silhouette(x: Float, y: Float): Boolean {
-        val inHead = x in 435f..575f && y in 85f..215f
-        val inBody = x in 275f..735f && y in 215f..660f
-        val inLegs = x in 305f..710f && y in 660f..945f
-        return inHead || inBody || inLegs
     }
 
     fun evaluateGrade(totalScore: Int, plannedShots: Int): ShootingGrade {
@@ -88,36 +111,44 @@ object ShootingAnalyzer {
 
     fun analyzeClusterAndDiagnose(
         targetType: TargetType,
+        weaponType: WeaponType,
         shots: List<BulletHole>
     ): DiagnosisResult? {
         if (shots.isEmpty()) return null
 
+        val isHandgun = weaponType == WeaponType.K54
         val mpiX = shots.map { it.x }.average().toFloat()
         val mpiY = shots.map { it.y }.average().toFloat()
 
         val maxRadiusWorld = if (shots.size == 1) {
-            18f
+            16f
         } else {
-            shots.maxOf { hypot(it.x - mpiX, it.y - mpiY) }.coerceAtLeast(18f)
+            max(16f, shots.maxOf { hypot(it.x - mpiX, it.y - mpiY) })
         }
 
-        val cmPerWorldUnit = targetType.realWidthCm / AppConfig.CANVAS_SIZE
-        val diameterCm = maxRadiusWorld * 2f * cmPerWorldUnit
+        val cmPerUnit = cmPerWorldUnit(targetType)
+        val diameterCm = maxRadiusWorld * 2f * cmPerUnit
 
         val dx = mpiX - targetType.bullseyeX
         val dy = mpiY - targetType.bullseyeY
         val offsetDist = hypot(dx, dy)
-        val offsetCm = offsetDist * cmPerWorldUnit
+        val offsetCm = offsetDist * cmPerUnit
 
         val isScattered = shots.size >= 3 && diameterCm >= 22f
-        val isCentered = offsetDist <= 75f
+        val isCentered = offsetCm <= 4.5f
 
         if (isCentered && !isScattered) {
             return DiagnosisResult(
                 title = "Kỹ thuật ổn định — Đạt chuẩn tâm bia",
                 directionLabel = "Tâm chùm đạn chuẩn (lệch ${"%.1f".format(offsetCm)} cm)",
-                causes = listOf("Đường ngắm cơ bản, tư thế tỳ vai và nhịp bóp cò đều tốt."),
-                fixes = listOf("Tiếp tục duy trì nhịp thở êm, tăng cự ly hoặc rút ngắn thời gian lấy đường ngắm."),
+                causes = listOf(
+                    if (isHandgun) {
+                        "Tư thế cầm súng ngắn K54 chắc đều, cổ tay khóa thẳng và bóp cò êm."
+                    } else {
+                        "Đường ngắm cơ bản, điểm tỳ báng súng vào vai và nhịp bóp cò đều tốt."
+                    }
+                ),
+                fixes = listOf("Tiếp tục duy trì nhịp thở êm và giữ đường ngắm sau phát bắn."),
                 mpiX = mpiX,
                 mpiY = mpiY,
                 clusterRadiusWorld = maxRadiusWorld,
@@ -129,16 +160,32 @@ object ShootingAnalyzer {
             return DiagnosisResult(
                 title = "Chùm đạn tản mát rộng (${"%.1f".format(diameterCm)} cm)",
                 directionLabel = "Tản mát đa hướng",
-                causes = listOf(
-                    "Tư thế tỳ vai / kẹp má chưa thống nhất giữa các phát bắn.",
-                    "Nhịp nín thở không đều hoặc mắt điều tiết thay đổi giữa đầu ruồi và bia.",
-                    "Bóp cò giật cục, chưa giữ nguyên đường ngắm sau khi đạn nổ."
-                ),
-                fixes = listOf(
-                    "Kiểm tra lại điểm tỳ báng súng vào hõm vai và độ thả lỏng cơ thể.",
-                    "Tập trung nhìn rõ đỉnh đầu ruồi (bia mờ nhẹ), nín thở tự nhiên ở cuối nhịp thở ra.",
-                    "Tập bóp cò êm, tăng lực từ từ theo trục nòng súng và giữ ngắm thêm 1 giây sau khi nổ."
-                ),
+                causes = if (isHandgun) {
+                    listOf(
+                        "Lực nắm báng tay súng K54 không đều giữa các phát bắn hoặc cổ tay bị lỏng.",
+                        "Mắt chuyển tiêu điểm sang bia thay vì giữ nét vào đỉnh đầu ruồi.",
+                        "Bóp cò giật cục, nháy mắt hoặc gồng tay chờ tiếng nổ."
+                    )
+                } else {
+                    listOf(
+                        "Điểm tỳ báng súng vào hõm vai / kẹp má chưa thống nhất giữa các phát bắn.",
+                        "Nhịp nín thở không đều hoặc mắt điều tiết thay đổi giữa đầu ruồi và bia.",
+                        "Bóp cò giật cục, chưa giữ nguyên đường ngắm sau khi đạn nổ."
+                    )
+                },
+                fixes = if (isHandgun) {
+                    listOf(
+                        "Cầm chắc báng súng ngắn bằng 3 ngón dưới, giữ khóa thẳng khớp cổ tay.",
+                        "Tập trung mắt nhìn rõ đỉnh đầu ruồi trong khe ngắm, để bia hơi mờ tự nhiên.",
+                        "Tăng lực bóp cò từ từ bằng phần đệm đốt 1 ngón trỏ và giữ ngắm thêm 1 giây sau nổ."
+                    )
+                } else {
+                    listOf(
+                        "Kiểm tra lại điểm tỳ báng súng vào hõm vai và độ thả lỏng cơ thể.",
+                        "Tập trung nhìn rõ đỉnh đầu ruồi (bia mờ nhẹ), nín thở tự nhiên ở cuối nhịp thở ra.",
+                        "Tập bóp cò êm, tăng lực từ từ theo trục nòng súng và giữ ngắm thêm 1 giây sau khi nổ."
+                    )
+                },
                 mpiX = mpiX,
                 mpiY = mpiY,
                 clusterRadiusWorld = maxRadiusWorld,
@@ -146,21 +193,33 @@ object ShootingAnalyzer {
             )
         }
 
-        // Chùm đạn tương đối chụm nhưng bị lệch hướng
         val angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
-        // Note: y increases downward! (-90 is Top/12h, 0 is Right/3h, 90 is Bottom/6h, +-180 is Left/9h)
         return when {
             angleDeg in 112.5..157.5 -> DiagnosisResult(
                 title = "Chùm đạn lệch THẤP - TRÁI (hướng 7–8 giờ)",
                 directionLabel = "Lệch Thấp - Trái (${"%.1f".format(offsetCm)} cm)",
-                causes = listOf(
-                    "Giật cò đột ngột hoặc dùng đốt ngón tay trỏ bóp cò quá sâu kéo mũi súng xuống trái.",
-                    "Gồng cổ tay phải hoặc phản xạ chớp mắt/nhấn vai chờ tiếng nổ."
-                ),
-                fixes = listOf(
-                    "Đặt phần đệm đốt 1 ngón trỏ vào mặt cò, kéo thẳng về sau dọc trục nòng.",
-                    "Thực hành bắn khan (không đạn) đặt vỏ đạn trên đầu nòng để rèn phản xạ êm tay."
-                ),
+                causes = if (isHandgun) {
+                    listOf(
+                        "Giật cò súng K54 hoặc gập cả 3 ngón nắm báng súng cùng lúc khi điểm hỏa.",
+                        "Phản xạ gật cổ tay xuống dưới để chống giật trước khi đạn rời nòng."
+                    )
+                } else {
+                    listOf(
+                        "Giật cò đột ngột hoặc dùng đốt ngón tay trỏ bóp cò quá sâu kéo mũi súng xuống trái.",
+                        "Gồng cổ tay phải hoặc phản xạ chớp mắt/nhấn vai chờ tiếng nổ."
+                    )
+                },
+                fixes = if (isHandgun) {
+                    listOf(
+                        "Chỉ cử động độc lập đốt 1 ngón trỏ kéo cò thẳng về sau, giữ nguyên lực nắm 3 ngón dưới.",
+                        "Tập bóp cò khô (không đạn) giữ đầu ruồi đứng im hoàn toàn trong khe ngắm."
+                    )
+                } else {
+                    listOf(
+                        "Đặt phần đệm đốt 1 ngón trỏ vào mặt cò, kéo thẳng về sau dọc trục nòng.",
+                        "Thực hành bắn khan (không đạn) đặt vỏ đạn trên đầu nòng để rèn phản xạ êm tay."
+                    )
+                },
                 mpiX = mpiX,
                 mpiY = mpiY,
                 clusterRadiusWorld = maxRadiusWorld,
@@ -169,14 +228,28 @@ object ShootingAnalyzer {
             angleDeg in 22.5..67.5 -> DiagnosisResult(
                 title = "Chùm đạn lệch THẤP - PHẢI (hướng 4–5 giờ)",
                 directionLabel = "Lệch Thấp - Phải (${"%.1f".format(offsetCm)} cm)",
-                causes = listOf(
-                    "Áp má / đè cằm quá mạnh lên báng súng hoặc ghì tay nắm quá chặt.",
-                    "Thả lỏng vai tỳ súng đúng thời điểm bóp cò."
-                ),
-                fixes = listOf(
-                    "Giữ lực áp má vừa phải, ổn định trước khi bóp cò.",
-                    "Siết đều các ngón tay nắm vừa đủ chắc, tránh bóp cả bàn tay lúc điểm hỏa."
-                ),
+                causes = if (isHandgun) {
+                    listOf(
+                        "Đặt ngón trỏ quá cạn (chỉ chạm đầu móng) đẩy cò sang phải kết hợp gật cổ tay.",
+                        "Thả lỏng ngón út / lòng bàn tay dưới khi siết cò K54."
+                    )
+                } else {
+                    listOf(
+                        "Áp má / đè cằm quá mạnh lên báng súng hoặc ghì tay nắm quá chặt.",
+                        "Thả lỏng vai tỳ súng đúng thời điểm bóp cò."
+                    )
+                },
+                fixes = if (isHandgun) {
+                    listOf(
+                        "Đưa phần thịt giữa đốt 1 ngón trỏ vào mặt cò, giữ cổ tay khóa thẳng về phía bia.",
+                        "Giữ lực siết đều của lòng bàn tay từ đầu đến sau khi phát súng nổ."
+                    )
+                } else {
+                    listOf(
+                        "Giữ lực áp má vừa phải, ổn định trước khi bóp cò.",
+                        "Siết đều các ngón tay nắm vừa đủ chắc, tránh bóp cả bàn tay lúc điểm hỏa."
+                    )
+                },
                 mpiX = mpiX,
                 mpiY = mpiY,
                 clusterRadiusWorld = maxRadiusWorld,
@@ -187,11 +260,11 @@ object ShootingAnalyzer {
                 directionLabel = "Lệch Thấp (${"%.1f".format(offsetCm)} cm)",
                 causes = listOf(
                     "Đầu ruồi thấp hơn mép trên khe ngắm (đường ngắm non).",
-                    "Nhấn mũi súng xuống hoặc cúi đầu theo mục tiêu khi bóp cò."
+                    if (isHandgun) "Gục cổ tay xuống trước tiếng nổ (anticipation)." else "Nhấn mũi súng xuống hoặc cúi đầu theo mục tiêu khi bóp cò."
                 ),
                 fixes = listOf(
                     "Căn đỉnh đầu ruồi bằng ngang với mặt trên khe ngắm.",
-                    "Giữ nguyên tư thế đầu và cổ sau khi phát súng nổ."
+                    if (isHandgun) "Khóa cứng cổ tay thẳng trục cánh tay, chỉ co ngón trỏ khi siết cò." else "Giữ nguyên tư thế đầu và vai sau khi phát súng nổ."
                 ),
                 mpiX = mpiX,
                 mpiY = mpiY,
@@ -203,8 +276,7 @@ object ShootingAnalyzer {
                 directionLabel = "Lệch Cao (${"%.1f".format(offsetCm)} cm)",
                 causes = listOf(
                     "Đầu ruồi nhô cao hơn khe ngắm (đường ngắm thô).",
-                    "Nín thở quá lâu gây thiếu oxy làm cơ run nâng đầu nòng lên.",
-                    "Bệ tỳ súng quá cứng khiến nòng nảy cao."
+                    if (isHandgun) "Ngửa cổ tay lên khi bóp cò hoặc giữ tay súng quá lâu gây mỏi run." else "Nín thở quá lâu gây thiếu oxy làm cơ run nâng đầu nòng lên."
                 ),
                 fixes = listOf(
                     "Hạ đỉnh đầu ruồi bằng đúng mặt trên khe ngắm, nhìn chính giữa khe sáng hai bên.",
@@ -220,10 +292,10 @@ object ShootingAnalyzer {
                 directionLabel = "Lệch Cao - Trái (${"%.1f".format(offsetCm)} cm)",
                 causes = listOf(
                     "Đầu ruồi lệch trái trong khe ngắm kết hợp ngắm thô.",
-                    "Đẩy vai hoặc nghiêng mặt súng sang trái."
+                    if (isHandgun) "Ngón cái tay phải tỳ ép vào thân súng K54 đẩy lệch trái." else "Đẩy vai hoặc nghiêng mặt súng sang trái."
                 ),
                 fixes = listOf(
-                    "Giữ mặt súng thăng bằng không nghiêng, chia đều khe sáng hai bên đầu ruồi."
+                    if (isHandgun) "Thả lỏng ngón cái tay phải, chỉ đặt nhẹ tự nhiên dọc thân súng." else "Giữ mặt súng thăng bằng không nghiêng, chia đều khe sáng hai bên đầu ruồi."
                 ),
                 mpiX = mpiX,
                 mpiY = mpiY,
@@ -235,10 +307,10 @@ object ShootingAnalyzer {
                 directionLabel = "Lệch Cao - Phải (${"%.1f".format(offsetCm)} cm)",
                 causes = listOf(
                     "Ngắm thô (đầu ruồi cao) kết hợp dùng đầu ngón tay đẩy ngang cò sang phải.",
-                    "Gồng bả vai phải khi điểm hỏa."
+                    if (isHandgun) "Nắm báng súng bằng lòng bàn tay không cân đối." else "Gồng bả vai phải khi điểm hỏa."
                 ),
                 fixes = listOf(
-                    "Thả lỏng vai phải, đặt cò đúng vị trí và căn lại đỉnh đầu ruồi."
+                    if (isHandgun) "Điều chỉnh lại vị trí ngón trỏ trên cò và chia đều khe sáng đầu ruồi." else "Thả lỏng vai phải, đặt cò đúng vị trí và căn lại đỉnh đầu ruồi."
                 ),
                 mpiX = mpiX,
                 mpiY = mpiY,
@@ -250,7 +322,7 @@ object ShootingAnalyzer {
                 directionLabel = "Lệch Phải (${"%.1f".format(offsetCm)} cm)",
                 causes = listOf(
                     "Lấy khe sáng bên trái đầu ruồi rộng hơn bên phải (đầu ruồi lệch phải).",
-                    "Hoặc súng bị lệch thước ngắm/đầu ruồi sang trái, hoặc gió tạt từ trái sang."
+                    "Hoặc súng bị lệch thước ngắm/đầu ruồi, hoặc gió tạt ngang."
                 ),
                 fixes = listOf(
                     "Căn đều khe sáng hai bên đầu ruồi; nếu ngắm chuẩn vẫn lệch đều thì kiểm tra hiệu chỉnh đầu ruồi."

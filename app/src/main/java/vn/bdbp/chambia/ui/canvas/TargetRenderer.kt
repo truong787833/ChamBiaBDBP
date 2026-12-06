@@ -2,20 +2,23 @@ package vn.bdbp.chambia.ui.canvas
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import vn.bdbp.chambia.data.AppConfig
+import vn.bdbp.chambia.engine.ShootingAnalyzer
 import vn.bdbp.chambia.model.BulletHole
 import vn.bdbp.chambia.model.DiagnosisResult
 import vn.bdbp.chambia.model.TargetType
+import kotlin.math.roundToInt
 
 object TargetRenderer {
 
@@ -48,13 +51,13 @@ object TargetRenderer {
         targetType: TargetType,
         shots: List<BulletHole>,
         diagnosis: DiagnosisResult?,
-        holeScale: Float = 1f
+        holeScale: Float = 1f,
+        targetBitmaps: Map<TargetType, ImageBitmap> = emptyMap()
     ) = with(scope) {
         when (targetType) {
             TargetType.BIA_4 -> drawBia4(this, targetType)
-            TargetType.BIA_7 -> drawBia7(this, targetType)
-            TargetType.BIA_8 -> drawBia8(this, targetType)
             TargetType.BIA_K54 -> drawBiaK54(this, targetType)
+            else -> drawPhotoTarget(this, targetType, targetBitmaps[targetType])
         }
 
         // Draw cluster circle & MPI if available
@@ -76,7 +79,6 @@ object TargetRenderer {
                     )
                 )
             }
-            // MPI Crosshair
             val cross = 18f * holeScale
             drawLine(Color(0xFFFF6D00), Offset(mpi.x - cross, mpi.y), Offset(mpi.x + cross, mpi.y), strokeWidth = 5f * holeScale)
             drawLine(Color(0xFFFF6D00), Offset(mpi.x, mpi.y - cross), Offset(mpi.x, mpi.y + cross), strokeWidth = 5f * holeScale)
@@ -87,9 +89,7 @@ object TargetRenderer {
         shots.forEachIndexed { idx, hole ->
             val center = Offset(hole.x, hole.y)
             scale(scaleX = holeScale, scaleY = holeScale, pivot = center) {
-                // Outer bright rim
                 drawCircle(color = Color.White, radius = 19f, center = center)
-                // Inner hole color (red if hit, dark gray if 0)
                 val fillCol = if (hole.score > 0) Color(0xFFD32F2F) else Color(0xFF455A64)
                 drawCircle(color = fillCol, radius = 15f, center = center)
                 drawContext.canvas.nativeCanvas.drawText(
@@ -102,22 +102,62 @@ object TargetRenderer {
         }
     }
 
+    private fun drawPhotoTarget(
+        scope: DrawScope,
+        targetType: TargetType,
+        bitmap: ImageBitmap?
+    ) = with(scope) {
+        drawRect(Color(0xFFEAF0E8), topLeft = Offset.Zero, size = Size(AppConfig.CANVAS_SIZE, AppConfig.CANVAS_SIZE))
+        val rect = ShootingAnalyzer.getTargetImageRect(targetType)
+        if (bitmap != null) {
+            drawImage(
+                image = bitmap,
+                dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+                dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt())
+            )
+        } else {
+            drawRect(
+                color = Color(0xFF28422B),
+                topLeft = Offset(rect.left, rect.top),
+                size = Size(rect.width, rect.height)
+            )
+        }
+        drawRect(
+            color = Color(0xFF1B5E20).copy(alpha = 0.55f),
+            topLeft = Offset(rect.left, rect.top),
+            size = Size(rect.width, rect.height),
+            style = Stroke(width = 3f)
+        )
+
+        // Subtle bullseye guide rings (5cm, 10cm, 15cm)
+        val pxPerCm = 1f / ShootingAnalyzer.cmPerWorldUnit(targetType)
+        val center = Offset(targetType.bullseyeX, targetType.bullseyeY)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+        listOf(5f, 10f, 15f).forEach { cm ->
+            drawCircle(
+                color = Color(0xFFFBC02D).copy(alpha = 0.55f),
+                radius = cm * pxPerCm,
+                center = center,
+                style = Stroke(width = 2f, pathEffect = dash)
+            )
+        }
+        drawCircle(color = Color(0xFFFBC02D), radius = 6f, center = center)
+    }
+
     private fun drawBia4(scope: DrawScope, t: TargetType) = with(scope) {
-        // Paper background
         drawRect(Color(0xFFDDE7D8), topLeft = Offset.Zero, size = Size(AppConfig.CANVAS_SIZE, AppConfig.CANVAS_SIZE))
-        // Silhouette (head + shoulders/torso)
         val silColor = Color(0xFF28422B)
         drawRoundRect(
             color = silColor,
             topLeft = Offset(410f, 110f),
             size = Size(180f, 195f),
-            cornerRadius = CornerRadius(45f, 45f)
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(45f, 45f)
         )
         drawRoundRect(
             color = silColor,
             topLeft = Offset(140f, 290f),
             size = Size(720f, 640f),
-            cornerRadius = CornerRadius(80f, 80f)
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(80f, 80f)
         )
 
         val center = Offset(t.bullseyeX, t.bullseyeY)
@@ -144,62 +184,10 @@ object TargetRenderer {
         drawContext.canvas.nativeCanvas.drawText("5", 790f, 870f, ringTextPaintLight)
     }
 
-    private fun drawBia7(scope: DrawScope, t: TargetType) = with(scope) {
-        drawRect(Color(0xFFE5ECE2), topLeft = Offset.Zero, size = Size(AppConfig.CANVAS_SIZE, AppConfig.CANVAS_SIZE))
-        val silColor = Color(0xFF28422B)
-        // Head
-        drawRoundRect(silColor, Offset(430f, 70f), Size(140f, 150f), CornerRadius(40f, 40f))
-        // Upper body
-        drawRoundRect(silColor, Offset(260f, 210f), Size(480f, 410f), CornerRadius(55f, 55f))
-        // Lower body
-        drawRoundRect(silColor, Offset(320f, 600f), Size(360f, 350f), CornerRadius(30f, 30f))
-
-        val center = Offset(t.bullseyeX, t.bullseyeY)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
-        listOf(80f to "10", 165f to "9", 260f to "8").forEach { (r, lbl) ->
-            drawCircle(Color.White.copy(alpha = 0.65f), radius = r, center = center, style = Stroke(2.5f, pathEffect = dash))
-            drawContext.canvas.nativeCanvas.drawText(lbl, center.x, center.y - r + 26f, ringTextPaintLight)
-        }
-        drawCircle(Color(0xFFFBC02D), radius = 7f, center = center)
-    }
-
-    private fun drawBia8(scope: DrawScope, t: TargetType) = with(scope) {
-        drawRect(Color(0xFFE5ECE2), topLeft = Offset.Zero, size = Size(AppConfig.CANVAS_SIZE, AppConfig.CANVAS_SIZE))
-        val silColor = Color(0xFF28422B)
-        // Head
-        drawRoundRect(silColor, Offset(435f, 85f), Size(140f, 140f), CornerRadius(40f, 40f))
-        // Torso
-        drawRoundRect(silColor, Offset(275f, 215f), Size(460f, 445f), CornerRadius(50f, 50f))
-        // Running legs silhouette
-        val legs = Path().apply {
-            moveTo(315f, 650f)
-            lineTo(445f, 650f)
-            lineTo(395f, 945f)
-            lineTo(305f, 945f)
-            close()
-            moveTo(525f, 650f)
-            lineTo(695f, 650f)
-            lineTo(710f, 945f)
-            lineTo(605f, 945f)
-            close()
-        }
-        drawPath(legs, silColor)
-
-        val center = Offset(t.bullseyeX, t.bullseyeY)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
-        listOf(85f to "10", 175f to "9", 270f to "8").forEach { (r, lbl) ->
-            drawCircle(Color.White.copy(alpha = 0.65f), radius = r, center = center, style = Stroke(2.5f, pathEffect = dash))
-            drawContext.canvas.nativeCanvas.drawText(lbl, center.x, center.y - r + 26f, ringTextPaintLight)
-        }
-        drawCircle(Color(0xFFFBC02D), radius = 7f, center = center)
-    }
-
     private fun drawBiaK54(scope: DrawScope, t: TargetType) = with(scope) {
         drawRect(Color(0xFFF6F4E8), topLeft = Offset.Zero, size = Size(AppConfig.CANVAS_SIZE, AppConfig.CANVAS_SIZE))
         val center = Offset(t.bullseyeX, t.bullseyeY)
         val ringWidth = 43f
-
-        // Black center (rings 10, 9, 8, 7)
         drawCircle(color = Color(0xFF1E241F), radius = ringWidth * 4f, center = center)
 
         for (ring in 1..10) {

@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,10 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import vn.bdbp.chambia.data.AppConfig
 import vn.bdbp.chambia.model.OtaCheckState
+import vn.bdbp.chambia.model.SoldierProfile
 
 @Composable
 fun AddSoldierDialog(
@@ -62,6 +69,61 @@ fun AddSoldierDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Hủy") }
+        }
+    )
+}
+
+@Composable
+fun EditSoldierDialog(
+    soldier: SoldierProfile,
+    canDelete: Boolean,
+    onSave: (String, String) -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var fullName by remember(soldier.id) { mutableStateOf(soldier.fullName) }
+    var unitName by remember(soldier.id) { mutableStateOf(soldier.unitName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sửa / Xóa chiến sĩ", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Cấp bậc & Họ tên") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = unitName,
+                    onValueChange = { unitName = it },
+                    label = { Text("Đơn vị / Đội / Phân đội") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (canDelete) {
+                    OutlinedButton(
+                        onClick = onDelete,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC62828)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null)
+                        Spacer(modifier = Modifier.height(0.dp))
+                        Text(" Xóa chiến sĩ này")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (fullName.isNotBlank()) onSave(fullName, unitName) },
+                enabled = fullName.isNotBlank()
+            ) { Text("Lưu") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng") }
         }
     )
 }

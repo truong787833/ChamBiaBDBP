@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "buildNumber": 1,
-  "apkUrl": "https://github.com/truong787833/ChamBiaBDBP/releases/download/v1.0.0/ChamBiaBDBP-v1.0.0.apk",
-  "releaseNotes": "Phiên bản đầu tiên v1.0.0: Chấm điểm bia bắn quân đội (Bia số 4, 7, 8, K54 10 vòng), vẽ vòng chùm đạn & tâm MPI, tự động chẩn đoán lỗi xạ thủ và lưu biểu đồ tiến bộ cho từng chiến sĩ."
+  "version": "1.1.0",
+  "buildNumber": 2,
+  "apkUrl": "https://github.com/truong787833/ChamBiaBDBP/releases/download/v1.1.0/ChamBiaBDBP-v1.1.0.apk",
+  "releaseNotes": "Nâng cấp v1.1.0: Cắt chuẩn 6 mẫu bia thật AK (Bia số 6, 7b, 7c, 8 đầu, 8c, 10) giữ nguyên tỷ lệ kích thước thực; khóa mặt bia không bị dịch chuyển lung tung khi chấm (chỉ zoom gần xa & kẹp biên); thêm Sửa/Xóa chiến sĩ; tách chẩn đoán & khắc phục riêng cho Súng ngắn K54 (không lẫn với súng dài có báng)."
 }

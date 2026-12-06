@@ -21,3 +21,4 @@
 
 ## 3. Nhật ký & Trạng thái
 - **2026-12-06:** Khởi tạo dự án độc lập `ChamBiaBDBP` v1.0.0; build `assembleDebug` thành công, kiểm thử giao diện Bia số 4 + Chẩn đoán lỗi + Biểu đồ tiến bộ trên máy ảo Android `HocLieuSo_Test`, và phát hành GitHub Release `v1.0.0`.
+- **2026-12-06 (v1.1.0 - Build 2):** Cắt chuẩn 6 ảnh bia thật AK (`bia_6`, `bia_7b`, `bia_7c`, `bia_8_dau`, `bia_8c`, `bia_10`) đúng tỷ lệ cm thực tế; khóa bia ở 100% không bị trượt lung tung khi chấm (chỉ zoom 2 ngón/nút `+ -` và kẹp biên); thêm Sửa/Xóa tên chiến sĩ (`EditSoldierDialog`); phân tách lời chẩn đoán & khắc phục riêng cho Súng ngắn K54 vs súng dài có báng (AK/CKC/RPK).

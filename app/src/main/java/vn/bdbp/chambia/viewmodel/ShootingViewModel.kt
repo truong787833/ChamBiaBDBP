@@ -3,6 +3,7 @@ package vn.bdbp.chambia.viewmodel
 import android.app.Application
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -12,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import vn.bdbp.chambia.R
 import vn.bdbp.chambia.data.AppConfig
 import vn.bdbp.chambia.data.ShootingRepository
 import vn.bdbp.chambia.engine.ShootingAnalyzer
@@ -65,6 +68,15 @@ class ShootingViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(ChamBiaUiState())
     val uiState: StateFlow<ChamBiaUiState> = _uiState.asStateFlow()
 
+    val targetBitmaps: Map<TargetType, ImageBitmap> = mapOf(
+        TargetType.BIA_6 to BitmapFactory.decodeResource(application.resources, R.drawable.bia_6).asImageBitmap(),
+        TargetType.BIA_7B to BitmapFactory.decodeResource(application.resources, R.drawable.bia_7b).asImageBitmap(),
+        TargetType.BIA_7C to BitmapFactory.decodeResource(application.resources, R.drawable.bia_7c).asImageBitmap(),
+        TargetType.BIA_8_DAU to BitmapFactory.decodeResource(application.resources, R.drawable.bia_8_dau).asImageBitmap(),
+        TargetType.BIA_8C to BitmapFactory.decodeResource(application.resources, R.drawable.bia_8c).asImageBitmap(),
+        TargetType.BIA_10 to BitmapFactory.decodeResource(application.resources, R.drawable.bia_10).asImageBitmap()
+    )
+
     init {
         OtaUpdater.cleanupOldOtaFiles(application)
         val (soldiers, sessions) = ShootingRepository.loadData(application)
@@ -103,6 +115,48 @@ class ShootingViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun renameSoldier(soldierId: String, fullName: String, unitName: String) {
+        val cleanName = fullName.trim()
+        if (cleanName.isBlank()) return
+        val cleanUnit = unitName.trim().ifBlank { "Đơn vị BĐBP" }
+        _uiState.update { state ->
+            val updatedSoldiers = state.soldiers.map {
+                if (it.id == soldierId) it.copy(fullName = cleanName, unitName = cleanUnit) else it
+            }
+            val updatedSessions = state.sessions.map {
+                if (it.soldierId == soldierId) it.copy(soldierName = cleanName, unitName = cleanUnit) else it
+            }
+            ShootingRepository.saveData(getApplication(), updatedSoldiers, updatedSessions)
+            state.copy(
+                soldiers = updatedSoldiers,
+                sessions = updatedSessions,
+                bannerMessage = "Đã cập nhật tên chiến sĩ: $cleanName"
+            )
+        }
+    }
+
+    fun deleteSoldier(soldierId: String) {
+        _uiState.update { state ->
+            if (state.soldiers.size <= 1) {
+                return@update state.copy(bannerMessage = "Phải giữ lại ít nhất 1 chiến sĩ trong danh sách.")
+            }
+            val updatedSoldiers = state.soldiers.filterNot { it.id == soldierId }
+            val updatedSessions = state.sessions.filterNot { it.soldierId == soldierId }
+            val nextSelected = if (state.selectedSoldierId == soldierId) {
+                updatedSoldiers.firstOrNull()?.id
+            } else {
+                state.selectedSoldierId
+            }
+            ShootingRepository.saveData(getApplication(), updatedSoldiers, updatedSessions)
+            state.copy(
+                soldiers = updatedSoldiers,
+                sessions = updatedSessions,
+                selectedSoldierId = nextSelected,
+                bannerMessage = "Đã xóa chiến sĩ và lịch sử bắn liên quan."
+            )
+        }
+    }
+
     fun setTargetType(type: TargetType) {
         _uiState.update { state ->
             val rescored = state.currentShots.map { h ->
@@ -113,7 +167,9 @@ class ShootingViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setWeaponType(weapon: WeaponType) {
-        _uiState.update { it.copy(weaponType = weapon) }
+        _uiState.update { state ->
+            recomputeState(state.copy(weaponType = weapon))
+        }
     }
 
     fun setPlannedShots(count: Int) {
@@ -233,7 +289,8 @@ class ShootingViewModel(application: Application) : AndroidViewModel(application
                 targetType = state.targetType,
                 shots = state.currentShots,
                 diagnosis = state.diagnosis,
-                holeScale = 1f
+                holeScale = 1f,
+                targetBitmaps = targetBitmaps
             )
         }
 
@@ -303,7 +360,7 @@ class ShootingViewModel(application: Application) : AndroidViewModel(application
         val total = state.currentShots.sumOf { it.score }
         val max = state.plannedShots.coerceAtLeast(1) * 10
         val grade = ShootingAnalyzer.evaluateGrade(total, state.plannedShots)
-        val diag = ShootingAnalyzer.analyzeClusterAndDiagnose(state.targetType, state.currentShots)
+        val diag = ShootingAnalyzer.analyzeClusterAndDiagnose(state.targetType, state.weaponType, state.currentShots)
         return state.copy(
             totalScore = total,
             maxScore = max,

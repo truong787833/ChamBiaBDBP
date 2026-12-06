@@ -4,6 +4,7 @@ enum class TargetType(
     val label: String,
     val shortName: String,
     val realWidthCm: Float,
+    val realHeightCm: Float,
     val bullseyeX: Float,
     val bullseyeY: Float,
     val description: String
@@ -12,33 +13,73 @@ enum class TargetType(
         label = "Bia số 4 (Ngực vòng 10–5)",
         shortName = "Bia số 4",
         realWidthCm = 50f,
+        realHeightCm = 50f,
         bullseyeX = 500f,
         bullseyeY = 580f,
-        description = "Bia mục tiêu cố định ban ngày, chấm điểm vòng 10..5 (AK, STV-215, CKC)"
+        description = "Bia ngực cố định vòng 10..5"
     ),
-    BIA_7(
-        label = "Bia số 7 (Thân người ẩn hiện)",
-        shortName = "Bia số 7",
-        realWidthCm = 50f,
+    BIA_6(
+        label = "Bia số 6 (42×42cm)",
+        shortName = "Bia số 6",
+        realWidthCm = 42f,
+        realHeightCm = 42f,
         bullseyeX = 500f,
-        bullseyeY = 480f,
-        description = "Bia thân người ẩn hiện, tính điểm vùng trọng yếu và thân bia"
+        bullseyeY = 560f,
+        description = "Bia ngực rằn ri AK (42cm × 42cm)"
     ),
-    BIA_8(
-        label = "Bia số 8 (Người chạy vận động)",
-        shortName = "Bia số 8",
-        realWidthCm = 50f,
+    BIA_7B(
+        label = "Bia 7b (42×100cm)",
+        shortName = "Bia 7b",
+        realWidthCm = 42f,
+        realHeightCm = 100f,
         bullseyeX = 500f,
+        bullseyeY = 400f,
+        description = "Bia nửa người chính diện (42cm × 1m)"
+    ),
+    BIA_7C(
+        label = "Bia 7c (46.5×100cm)",
+        shortName = "Bia 7c",
+        realWidthCm = 46.5f,
+        realHeightCm = 100f,
+        bullseyeX = 500f,
+        bullseyeY = 420f,
+        description = "Bia nửa người nghiêng (46.5cm × 1m)"
+    ),
+    BIA_8_DAU(
+        label = "Bia số 8 đầu (42×150cm)",
+        shortName = "Bia 8 đầu",
+        realWidthCm = 42f,
+        realHeightCm = 150f,
+        bullseyeX = 500f,
+        bullseyeY = 230f,
+        description = "Bia toàn thân đen có vòng điểm (42cm × 150cm)"
+    ),
+    BIA_8C(
+        label = "Bia 8c (49×149cm)",
+        shortName = "Bia 8c",
+        realWidthCm = 49f,
+        realHeightCm = 149f,
+        bullseyeX = 500f,
+        bullseyeY = 390f,
+        description = "Bia người chạy rằn ri (49cm × 149cm)"
+    ),
+    BIA_10(
+        label = "Bia số 10 (75×55cm)",
+        shortName = "Bia số 10",
+        realWidthCm = 75f,
+        realHeightCm = 55f,
+        bullseyeX = 640f,
         bullseyeY = 490f,
-        description = "Bia mục tiêu vận động ngang, đánh giá đón đầu và giữ đường ngắm"
+        description = "Bia nhóm hỏa lực 2 mục tiêu (75cm × 55cm)"
     ),
     BIA_K54(
         label = "Bia K54 (Tròn 10 vòng)",
         shortName = "Bia K54",
         realWidthCm = 50f,
+        realHeightCm = 50f,
         bullseyeX = 500f,
         bullseyeY = 500f,
-        description = "Bia tròn đồng tâm 10..1 cho súng ngắn K54 và bài tập ngắm chụm"
+        description = "Bia tròn đồng tâm 10..1 cho súng ngắn K54"
     )
 }
 
